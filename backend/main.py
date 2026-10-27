@@ -9,19 +9,19 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
-from services import db, ontology, twins
+from services import rdb, ontology, twins
 
 app = FastAPI(title="Customer Digital Twin API")
 
 @app.get("/api/customers")
 def list_customers():
     """顧客一覧"""
-    return db.list_customers()
+    return rdb.list_customers()
 
 @app.get("/api/customers/{customer_id}")
 def get_customer(customer_id: int):
     """顧客の詳細（RDB のデータ）と、オントロジーのグラフ"""
-    customer = db.get_customer(customer_id)
+    customer = rdb.get_customer(customer_id)
     if customer is None:
         raise HTTPException(status_code=404, detail="顧客が見つかりません")
     return {"profile": customer, "graph": ontology.get_customer_graph(customer_id)}
@@ -29,7 +29,7 @@ def get_customer(customer_id: int):
 @app.get("/api/customers/{customer_id}/survey")
 def get_survey(customer_id: int):
     """アンケートの質問と、その顧客の実際の回答（RDB）"""
-    return db.get_survey(customer_id)
+    return rdb.get_survey(customer_id)
 
 @app.get("/api/customers/{customer_id}/twin-profiles")
 def get_twin_profiles(customer_id: int):
@@ -42,7 +42,7 @@ class TwinSurveyRequest(BaseModel):
 @app.post("/api/customers/{customer_id}/twin-survey")
 def twin_survey(customer_id: int, req: TwinSurveyRequest):
     """ツインにアンケートへ回答させる（Claude API を呼び出す）。{question_id: answer} を返す"""
-    return twins.answer_surveys([customer_id], req.twin_type, db.get_questions())[0]
+    return twins.answer_surveys([customer_id], req.twin_type, rdb.get_questions())[0]
 
 class Message(BaseModel):
     role: Literal["user", "assistant"]

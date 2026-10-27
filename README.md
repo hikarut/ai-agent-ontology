@@ -43,7 +43,7 @@ LLM・指示文は両方同じで、違いは「顧客情報の表現方法」�
             Neo4j（知識グラフ）
 
 【2. デジタルツイン】 services/
-  db.py（SQLite を読む）      ──▶ twins.py の RDB版ツイン          （LangChain + Claude）
+  rdb.py（SQLite を読む）     ──▶ twins.py の RDB版ツイン          （LangChain + Claude）
   ontology.py（Neo4j を読む） ──▶ twins.py のオントロジー版ツイン  （LangChain + Claude）
 
 【3. 利用】
@@ -72,7 +72,7 @@ LLM・指示文は両方同じで、違いは「顧客情報の表現方法」�
 │   │   └── graphdb/               #   ── グラフDB（Neo4j）
 │   │       └── build_graphdb.py   #      オントロジーと SQLite のデータを Neo4j にナレッジグラフとして登録
 │   ├── services/              # 2. API と精度評価から使う処理
-│   │   ├── db.py              #   SQLite からデータを取得する関数（取得結果の型も定義）
+│   │   ├── rdb.py             #   SQLite からデータを取得する関数（取得結果の型も定義）
 │   │   ├── ontology.py        #   Neo4j からグラフを取得する関数
 │   │   └── twins.py           #   2種類のデジタルツイン（LangChain）
 │   └── evaluation/            # 3. 精度検証
@@ -101,7 +101,7 @@ LLM・指示文は両方同じで、違いは「顧客情報の表現方法」�
 ### SQLite（RDB）
 
 テーブルの正式な定義は [`backend/data/rdb/schema.sql`](backend/data/rdb/schema.sql) です。
-Python で取得したときのデータの形（カラム名と型）は、[`backend/services/db.py`](backend/services/db.py) の `Customer` / `Question` 型で確認できます。
+Python で取得したときのデータの形（カラム名と型）は、[`backend/services/rdb.py`](backend/services/rdb.py) の `Customer` / `Question` 型で確認できます。
 テーブルを変更するときは、この2つのファイルを合わせて直してください。以下の表は、各カラムの意味と例の説明です。
 
 **customers**（顧客 100 人）
@@ -209,7 +209,7 @@ source .venv/bin/activate && uvicorn main:app --reload
 
 > Python のコマンドは、すべて `backend/` ディレクトリで実行します。
 > `python -m data.rdb.create_sqlite` は「`data/rdb/create_sqlite.py` を実行する」という意味です（フォルダの区切り `/` を `.` で書きます）。
-> `-m` を付けて実行すると、`data/` や `services/` のファイルどうしを `from services import db` のように読み込めます。
+> `-m` を付けて実行すると、`data/` や `services/` のファイルどうしを `from services import rdb` のように読み込めます。
 
 http://localhost:8000/docs を開くと API を試せます。
 

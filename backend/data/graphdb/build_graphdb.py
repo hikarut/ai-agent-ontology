@@ -17,7 +17,7 @@
 """
 
 from data.ontology.knowledge import BRANDS, HOBBIES, PREFECTURES, VALUE_DESCRIPTIONS
-from services import db
+from services import rdb
 from services.ontology import driver, run
 
 def build():
@@ -58,7 +58,7 @@ def build():
         """, brand=brand, category=category, values=values)
 
     # 2. 顧客ごとのデータを登録し、概念ノードとつなぐ
-    for c in db.query("SELECT * FROM customers"):
+    for c in rdb.query("SELECT * FROM customers"):
         run("""
             CREATE (c:Customer {id: $id, name: $name, name_kana: $name_kana, gender: $gender, age: $age,
                                 annual_income: $income, monthly_spending: $spending})

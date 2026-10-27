@@ -13,7 +13,7 @@ from dotenv import load_dotenv
 from langchain_anthropic import ChatAnthropic
 from pydantic import BaseModel, Field
 
-from services import db, ontology
+from services import rdb, ontology
 
 load_dotenv()
 llm = ChatAnthropic(model=os.environ["ANTHROPIC_MODEL"], max_tokens=16000)
@@ -36,7 +36,7 @@ COLUMN_LABELS = {
 
 def rdb_profile(customer_id: int) -> str:
     """RDB 版: 顧客テーブルの1行を「項目: 値」のテキストにする"""
-    customer = db.get_customer(customer_id)
+    customer = rdb.get_customer(customer_id)
     return "\n".join(f"- {label}: {customer[col]}" for col, label in COLUMN_LABELS.items())
 
 def ontology_profile(customer_id: int) -> str:
