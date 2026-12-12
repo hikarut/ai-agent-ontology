@@ -9,52 +9,46 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
-from services import rdb, ontology, twins
+from services import agent, rdb
 
-app = FastAPI(title="Customer Digital Twin API")
+app = FastAPI(title="B.LEAGUE Agent API")
 
-@app.get("/api/customers")
-def list_customers():
-    """顧客一覧"""
-    return rdb.list_customers()
+@app.get("/api/seasons")
+def list_seasons():
+    """収録しているシーズンと試合数"""
+    return rdb.list_seasons()
 
-@app.get("/api/customers/{customer_id}")
-def get_customer(customer_id: int):
-    """顧客の詳細（RDB のデータ）と、オントロジーのグラフ"""
-    customer = rdb.get_customer(customer_id)
-    if customer is None:
-        raise HTTPException(status_code=404, detail="顧客が見つかりません")
-    return {"profile": customer, "graph": ontology.get_customer_graph(customer_id)}
+@app.get("/api/standings/{season}")
+def get_standings(season: str):
+    """リーグ戦の順位表（例: /api/standings/2025-26）"""
+    return rdb.get_standings(season)
 
-@app.get("/api/customers/{customer_id}/survey")
-def get_survey(customer_id: int):
-    """アンケートの質問と、その顧客の実際の回答（RDB）"""
-    return rdb.get_survey(customer_id)
+@app.get("/api/tables")
+def list_tables():
+    """テーブルの一覧（説明・カラム・行数）"""
+    return rdb.list_tables()
 
-@app.get("/api/customers/{customer_id}/twin-profiles")
-def get_twin_profiles(customer_id: int):
-    """各ツインに渡しているプロフィールの文章（ツインが何をもとに本人を演じているか）"""
-    return {"rdb": twins.rdb_profile(customer_id), "ontology": twins.ontology_profile(customer_id)}
+@app.get("/api/tables/{table}")
+def get_rows(table: str, limit: int = 50, offset: int = 0):
+    """テーブルの中身を先頭から取得する"""
+    try:
+        return rdb.get_rows(table, min(limit, 500), offset)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
 
-class TwinSurveyRequest(BaseModel):
-    twin_type: Literal["rdb", "ontology"]
-
-@app.post("/api/customers/{customer_id}/twin-survey")
-def twin_survey(customer_id: int, req: TwinSurveyRequest):
-    """ツインにアンケートへ回答させる（Claude API を呼び出す）。{question_id: answer} を返す"""
-    return twins.answer_surveys([customer_id], req.twin_type, rdb.get_questions())[0]
+@app.get("/api/agent-prompt")
+def get_agent_prompt():
+    """エージェントに渡しているシステムプロンプト"""
+    return {"prompt": agent.system_prompt()}
 
 class Message(BaseModel):
     role: Literal["user", "assistant"]
     content: str
 
 class ChatRequest(BaseModel):
-    customer_id: int
-    twin_type: Literal["rdb", "ontology"]
     messages: list[Message]  # これまでの会話履歴（最後がユーザーの発言）
 
 @app.post("/api/chat")
 def chat(req: ChatRequest):
-    """デジタルツインと対話する"""
-    reply = twins.chat(req.customer_id, req.twin_type, [m.model_dump() for m in req.messages])
-    return {"reply": reply}
+    """エージェントに質問する。返答と、実行した SQL の記録を返す"""
+    return agent.chat([m.model_dump() for m in req.messages])

@@ -1,24 +1,21 @@
-# カスタマーデジタルツイン（RDB版 vs オントロジー版）
+# B.LEAGUE データ分析エージェント（RDB版 → オントロジー版）
 
-顧客の属性・趣味嗜好データをもとに、AI で顧客を再現する「カスタマーデジタルツイン」のサンプルです。
-同じ顧客データから **2種類のツイン** を作り、対話したり、アンケート回答の精度を比較したりできます。
+B.LEAGUE（日本の男子プロバスケットボールリーグ）の公式サイトのデータをもとに、クラブ・選手・試合についての質問に答える AI エージェントです。
+「オントロジーを使うと、AI エージェントの回答がどう良くなるか」を実データで検証するためのプロジェクトで、まずは **RDB版** を実装しています。
 
-| ツイン | 顧客情報の渡し方 |
-| --- | --- |
-| **RDB版** | SQLite の顧客テーブル1行（年齢・趣味・ブランドなど）をそのままプロフィールとして LLM に渡す |
-| **オントロジー版** | Neo4j の知識グラフをたどり、「顧客 → キャンプ(趣味) → アウトドア志向(価値観)」のような **関係性と根拠** を LLM に渡す |
-
-LLM・指示文は両方同じで、違いは「顧客情報の表現方法」だけです。
+| エージェント | データの渡し方 | 状況 |
+| --- | --- | --- |
+| **RDB版** | SQLite のテーブル定義（コメント付き）をプロンプトに渡し、エージェントが自分で SQL を書いて検索する（Text-to-SQL） | 実装済み |
+| **オントロジー版** | クラブ・選手・試合の関係や、指標・用語の定義をオントロジーとして渡す | これから |
 
 ## 技術スタック
 
 | 役割 | 技術 |
 | --- | --- |
 | バックエンド | FastAPI（Python） |
-| フロントエンド | Vite + React + TypeScript + Tailwind CSS + Phosphor Icons |
-| データベース | SQLite（顧客100人 + アンケート） |
-| オントロジー | Neo4j |
-| エージェント | LangChain（`langchain-anthropic`） |
+| フロントエンド | Vite + React + TypeScript + Tailwind CSS + Phosphor Icons + react-markdown |
+| データベース | SQLite |
+| エージェント | LangChain（`langchain-anthropic`）のツール呼び出し |
 | AI モデル | Anthropic Claude（`.env` の `ANTHROPIC_MODEL` で指定） |
 
 ## 全体の流れ
@@ -27,28 +24,25 @@ LLM・指示文は両方同じで、違いは「顧客情報の表現方法」�
 
 | フォルダ | 役割 | いつ使うか |
 | --- | --- | --- |
-| `data/` | サンプルデータを作り、SQLite（`data/rdb/`）と Neo4j（`data/graphdb/`）に登録する | 最初に1回（データを作り直す時も） |
-| `services/` | データの取得とデジタルツイン本体。API と精度評価の両方から使う | API の起動中ずっと |
-| `evaluation/` | 2種類のツインの精度を比較する | 精度を確かめたい時 |
+| `data/` | B.LEAGUE 公式サイトからデータを取得して CSV にし、SQLite に登録する | 最初に1回（データを更新する時も） |
+| `services/` | データの取得とエージェント本体。API と精度評価の両方から使う | API の起動中ずっと |
+| `evaluation/` | 質問セットでエージェントの精度を測る | 精度を確かめたい時 |
 
 ```
 【1. データ準備】 data/
-  ontology/customer_ontology.yaml・survey_ontology.yaml（顧客とアンケートのオントロジー）→ knowledge.py が読み込む
-     │
-     ├─▶ rdb/create_sqlite.py       ──▶ SQLite (data/rdb/customers.db)
-     │                                        │
-     └─▶ graphdb/build_graphdb.py ◀───────────┘ SQLite の顧客データを読む
-                │
-                ▼
-            Neo4j（知識グラフ）
+  bleague/scrape_bleague.py ──▶ data/bleague/raw/*.csv（B.LEAGUE 公式サイトから取得。git 管理外）
+                                      │
+  rdb/create_sqlite.py      ◀─────────┘
+        │
+        ▼
+  SQLite (data/rdb/bleague.db)
 
-【2. デジタルツイン】 services/
-  rdb.py（SQLite を読む）     ──▶ twins.py の RDB版ツイン          （LangChain + Claude）
-  ontology.py（Neo4j を読む） ──▶ twins.py のオントロジー版ツイン  （LangChain + Claude）
+【2. エージェント】 services/
+  rdb.py（SQLite を読む） ──▶ agent.py（LangChain + Claude。run_sql ツールで SQL を実行しながら答える）
 
 【3. 利用】
-  main.py (FastAPI) ──▶ frontend (React)     … 画面からツインと対話・実データと見比べる
-  evaluation/evaluate.py                     … アンケート回答の精度を比較
+  main.py (FastAPI) ──▶ frontend (React)   … 画面からエージェントに質問・順位表・データ確認
+  evaluation/evaluate.py                   … 質問セットで精度を測る
 ```
 
 ## ディレクトリ構成
@@ -61,104 +55,75 @@ LLM・指示文は両方同じで、違いは「顧客情報の表現方法」�
 │   ├── requirements.txt       # Python の依存パッケージ
 │   ├── .env.example           # 環境変数のサンプル（.env にコピーして使う）
 │   ├── data/                      # 1. データ準備
-│   │   ├── ontology/              #   ── オントロジー（意味の定義。RDB・グラフDB の両方から使う）
-│   │   │   ├── customer_ontology.yaml  # 顧客のオントロジー（価値観・趣味・ブランド・都道府県とその関係）
-│   │   │   ├── survey_ontology.yaml    # アンケートのオントロジー（質問と、正解データ作成用の重み）
-│   │   │   └── knowledge.py       #      上の2つの YAML を読み込み、書き間違いをチェックする
-│   │   ├── rdb/                   #   ── RDB（SQLite）
-│   │   │   ├── schema.sql         #      テーブル定義（テーブル構成の正式な定義）
-│   │   │   ├── create_sqlite.py   #      サンプルデータ(顧客100人 + アンケート)を SQLite に作成
-│   │   │   └── customers.db       #      create_sqlite.py で作られる SQLite のファイル（git 管理外）
-│   │   └── graphdb/               #   ── グラフDB（Neo4j）
-│   │       └── build_graphdb.py   #      オントロジーと SQLite のデータを Neo4j にナレッジグラフとして登録
+│   │   ├── bleague/               #   ── B.LEAGUE 公式サイトからの取得
+│   │   │   ├── scrape_bleague.py  #      クラブ・選手・試合・ボックススコアを取得して CSV に保存
+│   │   │   └── raw/               #      取得した CSV と、取得したページのキャッシュ（git 管理外）
+│   │   └── rdb/                   #   ── RDB（SQLite）
+│   │       ├── schema.sql         #      テーブル定義（テーブル構成の正式な定義。コメントはエージェントにも渡す）
+│   │       ├── create_sqlite.py   #      CSV を SQLite に登録
+│   │       └── bleague.db         #      create_sqlite.py で作られる SQLite のファイル（git 管理外）
 │   ├── services/              # 2. API と精度評価から使う処理
-│   │   ├── rdb.py             #   SQLite からデータを取得する関数（取得結果の型も定義）
-│   │   ├── ontology.py        #   Neo4j からグラフを取得する関数
-│   │   └── twins.py           #   2種類のデジタルツイン（LangChain）
+│   │   ├── rdb.py             #   SQLite からデータを取得する関数（読み取り専用の SQL 実行・順位表など）
+│   │   └── agent.py           #   B.LEAGUE の質問に答えるエージェント（LangChain）
 │   └── evaluation/            # 3. 精度検証
-│       └── evaluate.py        #   アンケート回答の精度比較スクリプト
+│       ├── questions.yaml     #   評価用の質問と、正解を求める SQL
+│       └── evaluate.py        #   精度評価スクリプト
 └── frontend/
     ├── index.html
     ├── package.json
     ├── vite.config.ts     # Tailwind の設定と、/api をバックエンドへ転送する設定
     └── src/
         ├── main.tsx
-        ├── index.css      # Tailwind の読み込みとフォントの設定
+        ├── index.css      # Tailwind の読み込み、フォント、回答（Markdown）の見た目
         ├── api.ts         # バックエンドとの通信・型定義
         ├── App.tsx        # 画面全体のレイアウト（サイドメニュー＋メイン）とページの切り替え
         ├── pages/
-        │   ├── ChatPage.tsx   # 「ツインと対話」ページ
-        │   └── DataPage.tsx   # 「実データ確認」ページ（属性・アンケート・オントロジー・ツインへの入力）
+        │   ├── ChatPage.tsx       # 「エージェントに質問」ページ
+        │   ├── StandingsPage.tsx  # 「順位表」ページ
+        │   └── DataPage.tsx       # 「データ確認」ページ（テーブルの定義と中身・エージェントへの入力）
         └── components/
-            ├── Sidebar.tsx        # 左のサイドメニュー（顧客の検索・選択）
-            ├── ProfileCard.tsx    # 顧客の趣味嗜好カード
-            ├── OntologyGraph.tsx  # Neo4j のグラフを SVG で描画
-            └── ChatPanel.tsx      # ツインとの会話表示
+            ├── Sidebar.tsx        # 左のサイドメニュー（ページの切り替え・収録データの範囲）
+            ├── Card.tsx           # 見出し付きのカード
+            ├── ResultTable.tsx    # SQL の結果の表
+            └── SqlSteps.tsx       # エージェントが実行した SQL と結果（折りたたみ）
 ```
 
-## データ設計
+## データ
+
+### 取得元と注意事項
+
+データは [B.LEAGUE 公式サイト](https://www.bleague.jp/) から取得しています。
+サイトの利用規約で無断の複製・転載が禁止されているため、**取得したデータ（CSV・SQLite）はリポジトリに含めず、個人の検証にだけ使います**。
+取得時はサイトに負担をかけないよう、リクエストの間隔を3秒以上あけています。
+
+| シーズン | リーグ区分 | 内容 |
+| --- | --- | --- |
+| 2025-26 | B1 | リーグ戦（全780試合）+ チャンピオンシップ |
+| 2026-27 | B.PREMIER | リーグ戦（取得した日までの試合） |
+
+> 2026-27 シーズンからリーグ構造が変わり、B1 は B.PREMIER になりました。
 
 ### SQLite（RDB）
 
-テーブルの正式な定義は [`backend/data/rdb/schema.sql`](backend/data/rdb/schema.sql) です。
-Python で取得したときのデータの形（カラム名と型）は、[`backend/services/rdb.py`](backend/services/rdb.py) の `Customer` / `Question` 型で確認できます。
-テーブルを変更するときは、この2つのファイルを合わせて直してください。以下の表は、各カラムの意味と例の説明です。
+テーブルの正式な定義は [`backend/data/rdb/schema.sql`](backend/data/rdb/schema.sql) です（各カラムの意味もコメントで書いています）。
+このコメント付きの定義は、そのままエージェントのプロンプトにも渡しています。
 
-**customers**（顧客 100 人）
-
-| カラム | 内容 | 例 |
+| テーブル | 内容 | 主キー |
 | --- | --- | --- |
-| customer_id | 顧客ID | 1 |
-| name / name_kana | 氏名 / フリガナ | 山崎 晃 / ヤマザキ アキラ |
-| gender / age | 性別 / 年齢 | 男性 / 19 |
-| prefecture / city | 住所（都道府県 / 市区町村） | 新潟県 / 長岡市 |
-| occupation / annual_income | 職業 / 年収のレンジ | 学生 / 0〜100万円 |
-| household / has_children | 家族構成 / 子どもの有無 | 一人暮らし / 0 |
-| hobbies | 趣味（カンマ区切り） | ランニング,釣り |
-| personal_values | 価値観（カンマ区切り） | アウトドア志向 |
-| favorite_brands | 好きなブランド（カンマ区切り） | パタゴニア,スノーピーク |
-| shopping_channel | よく使う買い物チャネル | EC中心 |
-| monthly_spending | 世帯の月の消費額のレンジ | 10万〜15万円 |
-
-**survey_questions**（アンケートの質問サマリ：10問）
-
-| カラム | 内容 |
-| --- | --- |
-| question_id | 質問ID |
-| category | 質問カテゴリ（購買行動、食生活 など） |
-| question_text | 質問文（例: 環境に配慮した商品を優先して買う） |
-
-**survey_answers**（アンケート回答：100人 × 10問 = 1,000件）
-
-| カラム | 内容 |
-| --- | --- |
-| answer_id | 回答ID |
-| customer_id | 顧客ID（customers を参照） |
-| question_id | 質問ID（survey_questions を参照） |
-| answer | 1=全くそう思わない 〜 5=とてもそう思う |
-
-> アンケート回答はダミーです。`data/rdb/create_sqlite.py` の `make_answer()` で、
-> 顧客の趣味・価値観・ブランド・居住エリアなどから「もっともらしい回答」を作り、少しだけランダムな揺らぎを加えています。
-
-### Neo4j（オントロジー）
-
-SQLite では「趣味 = キャンプ」という“値”でしかなかった情報を、**概念どうしの関係** としてグラフで表します。
+| clubs | クラブ（名称・アリーナ・公式サイト）。名称は最新シーズンのもの | team_id |
+| club_seasons | シーズンごとのクラブのリーグ区分と名称（例: サンロッカーズ渋谷 → 東京サンロッカーズ） | season, team_id |
+| players | 選手（生年月日・身長・体重・登録国籍・出身地・出身校） | player_id |
+| rosters | シーズンごとの選手の所属（背番号・ポジション・在籍中／退団済） | season, team_id, player_id |
+| games | 試合（日時・大会・ホーム／アウェー・クォーターごとの得点・延長・入場者数・会場・審判） | schedule_key |
+| box_scores | 選手ごとの1試合の成績（出場時間・得点・シュート・リバウンド・アシストなど） | schedule_key, player_id |
 
 ```
-(Customer) -[LIVES_IN]->      (City) -[LOCATED_IN]-> (Prefecture) -[PART_OF]-> (Region)
-                                                     (Prefecture) -[HAS_AREA_TYPE]-> (AreaType: 都市部/地方)
-(Customer) -[WORKS_AS]->      (Occupation)
-(Customer) -[IN_AGE_GROUP]->  (AgeGroup: 30代 など)
-(Customer) -[HAS_HOUSEHOLD]-> (Household)
-(Customer) -[SHOPS_VIA]->     (Channel)
-(Customer) -[ENJOYS]->        (Hobby) -[BELONGS_TO]-> (HobbyCategory)
-                              (Hobby) -[SUGGESTS]->   (Value)
-(Customer) -[LIKES]->         (Brand) -[IN_CATEGORY]-> (ProductCategory)
-                              (Brand) -[REFLECTS]->    (Value)
-(Customer) -[HOLDS]->         (Value)
+clubs ─┬─< club_seasons
+       ├─< rosters >── players
+       ├─< games (home_team_id / away_team_id)
+       └─< box_scores >── players
+                 └──── games
 ```
-
-オントロジー版ツインには、このグラフに加えて「価値観とその根拠」（例: `アウトドア志向（根拠3件）: 釣り(Hobby)がSUGGESTS, パタゴニア(Brand)がREFLECTS, 本人がHOLDS`）を渡します。
 
 ## セットアップと起動手順
 
@@ -166,22 +131,9 @@ SQLite では「趣味 = キャンプ」という“値”でしかなかった�
 
 - Python 3.11 以上
 - Node.js 20 以上
-- Docker（Neo4j の起動に使用）
 - Anthropic の API キー
 
-### 1. Neo4j を起動する（Docker）
-
-```bash
-docker run -d --name neo4j-twin \
-  -p 7474:7474 -p 7687:7687 \
-  -e NEO4J_AUTH=neo4j/password \
-  neo4j:5
-```
-
-起動後、ブラウザで http://localhost:7474 を開くと Neo4j Browser が使えます（ユーザー `neo4j` / パスワード `password`）。
-2回目以降は `docker start neo4j-twin` で起動できます。
-
-### 2. バックエンドの準備
+### 1. バックエンドの準備
 
 ```bash
 cd backend
@@ -194,11 +146,11 @@ pip install -r requirements.txt
 # 環境変数を設定（.env を開いて ANTHROPIC_API_KEY を書き換える。ANTHROPIC_MODEL も必須）
 cp .env.example .env
 
-# サンプルデータを SQLite に作成 → data/rdb/customers.db ができる
-python -m data.rdb.create_sqlite
+# B.LEAGUE 公式サイトからデータを取得 → data/bleague/raw/*.csv ができる（初回は1〜2時間かかる）
+python -m data.bleague.scrape_bleague
 
-# SQLite のデータを Neo4j にオントロジーとして登録
-python -m data.graphdb.build_graphdb
+# CSV を SQLite に登録 → data/rdb/bleague.db ができる
+python -m data.rdb.create_sqlite
 
 # API サーバーを起動
 uvicorn main:app --reload
@@ -211,18 +163,22 @@ source .venv/bin/activate && uvicorn main:app --reload
 > `python -m data.rdb.create_sqlite` は「`data/rdb/create_sqlite.py` を実行する」という意味です（フォルダの区切り `/` を `.` で書きます）。
 > `-m` を付けて実行すると、`data/` や `services/` のファイルどうしを `from services import rdb` のように読み込めます。
 
+**データを最新にするとき**: 取得したページは `data/bleague/raw/cache/` に保存しているので、もう一度 `scrape_bleague` を実行すると新しい試合だけを取得します。
+選手の登録はシーズン単位で保存しているため、登録の変更も反映したいときは `data/bleague/raw/cache/roster/` を消してから実行してください。
+その後 `create_sqlite` を実行すると、SQLite が作り直されます。
+
 http://localhost:8000/docs を開くと API を試せます。
 
 | API | 内容 |
 | --- | --- |
-| `GET /api/customers` | 顧客一覧 |
-| `GET /api/customers/{id}` | 顧客の詳細（RDB データ）と Neo4j のグラフ |
-| `GET /api/customers/{id}/survey` | アンケートの質問と、その顧客の実際の回答 |
-| `GET /api/customers/{id}/twin-profiles` | 各ツインに渡しているプロフィールの文章 |
-| `POST /api/customers/{id}/twin-survey` | ツインにアンケートへ回答させる（`twin_type` を指定。Claude API を呼ぶ） |
-| `POST /api/chat` | ツインと対話（`twin_type` に `rdb` または `ontology` を指定） |
+| `GET /api/seasons` | 収録しているシーズンと試合数 |
+| `GET /api/standings/{season}` | リーグ戦の順位表（例: `/api/standings/2025-26`） |
+| `GET /api/tables` | テーブルの一覧（説明・カラム・行数） |
+| `GET /api/tables/{table}` | テーブルの中身（`limit` / `offset` で範囲を指定） |
+| `GET /api/agent-prompt` | エージェントに渡しているシステムプロンプト |
+| `POST /api/chat` | エージェントに質問する（会話履歴を渡す。返答と、実行した SQL の記録が返る。Claude API を呼ぶ） |
 
-### 3. フロントエンドの起動
+### 2. フロントエンドの起動
 
 別のターミナルで実行します。
 
@@ -232,52 +188,37 @@ npm install
 npm run dev
 ```
 
-http://localhost:5173 を開きます。
+http://localhost:5173 を開きます。左のサイドメニューでページを切り替えます。
 
-左のサイドメニューで、ページと顧客を選びます。
+- **エージェントに質問**: 質問を送ると、エージェントが SQL を実行しながら答えます。回答の下の「実行した SQL」を開くと、どんな SQL でどんな結果を得たかを確認できます
+- **順位表**: シーズンごとのリーグ戦の順位。エージェントの回答の答え合わせに使えます
+- **データ確認**: SQLite のテーブルの定義と中身、エージェントに渡しているシステムプロンプト
 
-- **ツインと対話**: 顧客の **趣味・価値観・好きなブランド** と **オントロジーのグラフ** が表示されます。入力欄から質問を送ると、**RDB版とオントロジー版の両方のツインが同時に回答** するので、答え方の違いを比べられます
-- **実データ確認**: ツインが本人を正しく再現できているかを、実データと照らし合わせて確認するページです
-  - **属性**: SQLite の customers テーブルの1行（カラム名つき）
-  - **アンケート結果**: 実際の回答。「ツインに回答させて比較」を押すと、2つのツインに同じアンケートを回答させ、実際の回答とのズレ（一致数・MAE）を表示します
-  - **オントロジー**: Neo4j のグラフと、関係（ノード -[関係]-> ノード）の一覧
-  - **ツインへの入力**: 各ツインのシステムプロンプトに埋め込んでいるプロフィールの文章
-
-### 4. 精度を比較する
+### 3. 精度を測る
 
 ```bash
 cd backend
-python -m evaluation.evaluate --limit 10     # 先頭10人で評価（100人全員なら --limit 100）
+python -m evaluation.evaluate              # 全問を評価
+python -m evaluation.evaluate --ids A1 D2  # 指定した質問だけ評価
+python -m evaluation.evaluate --show       # エージェントの回答文も表示
 ```
 
-各ツインにアンケート（10問）へ回答させ、SQLite の実際の回答と比べて次の指標を出します。
+[`evaluation/questions.yaml`](backend/evaluation/questions.yaml) の質問をエージェントに答えさせ、`answer_sql` で求めた正解の値が回答に含まれているかで判定します。
+正解は値ではなく SQL で書いているので、データを取り直しても正解が自動で変わります。
+質問は、オントロジーが効きそうな観点で4種類に分けています。
 
-| 指標 | 意味 |
-| --- | --- |
-| 完全一致率 | 予測した回答が実際の回答とぴったり一致した割合（高いほど良い） |
-| ±1以内の一致率 | 予測と実際の差が1以内だった割合（高いほど良い） |
-| 平均絶対誤差(MAE) | 予測と実際の差の平均（低いほど良い） |
+| 種類 | 内容 | 例 |
+| --- | --- | --- |
+| A: 指標の定義 | 勝率・出場試合数など、言葉の定義が必要 | 平均得点が最も高い選手は？（30試合以上出場） |
+| B: 名前の揺れ・変化 | 略称、シーズンでのクラブ名の変更 | 東京サンロッカーズは前のシーズンに何という名前だった？ |
+| C: 複数の関係をたどる | 選手 → 所属 → クラブ → 試合 など | 前のシーズンに別のクラブにいた選手が最も多いクラブは？ |
+| D: ルールの推論 | 延長戦・ダブルダブル・逆転勝ちなど、データにない概念を条件から判定 | ダブルダブルを最も多く記録した選手は？ |
 
-> 1人あたり各ツイン1回ずつ API を呼び出します（`--limit 100` で計200回）。料金に注意してください。
-
-## オントロジーを Neo4j Browser で見る
-
-http://localhost:7474 で次の Cypher を実行すると、顧客1人の関係をグラフで確認できます。
-
-```cypher
-// 顧客ID=1 の人から3ホップ先までの関係
-MATCH p = (c:Customer {id: 1})-[*1..3]->()
-RETURN p
-```
-
-```cypher
-// 「アウトドア志向」につながる趣味・ブランドを持つ顧客
-MATCH (c:Customer)-[:ENJOYS|LIKES]->(x)-[:SUGGESTS|REFLECTS]->(:Value {name: "アウトドア志向"})
-RETURN c.name, collect(x.name) AS 根拠
-```
+> 1問あたり Claude API を数回呼び出します（SQL を実行するたびに1回）。料金に注意してください。
 
 ## カスタマイズのヒント
 
 - **モデルの変更**: `.env` の `ANTHROPIC_MODEL` を変更（例: `claude-sonnet-5-5` にすると安く速くなる）
-- **概念の関係を増やす**: `data/ontology/customer_ontology.yaml` の `hobbies` / `brands` などを編集し、`python -m data.rdb.create_sqlite && python -m data.graphdb.build_graphdb` を再実行（存在しない価値観を参照するとエラーで教えてくれます）
-- **質問を増やす**: `data/ontology/survey_ontology.yaml` の `questions` に追加し、同様に再実行
+- **エージェントへの指示を変える**: `services/agent.py` の `SYSTEM_PROMPT` を編集
+- **カラムの説明を変える**: `data/rdb/schema.sql` のコメントを編集し、`python -m data.rdb.create_sqlite` を再実行（エージェントにもそのまま渡る）
+- **評価の質問を増やす**: `evaluation/questions.yaml` に質問と `answer_sql` を追加

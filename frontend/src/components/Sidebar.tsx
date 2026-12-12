@@ -1,108 +1,68 @@
-// 左側のサイドメニュー：ページを切り替え、顧客を検索して選ぶ
-import { useState } from 'react'
+// 左側のサイドメニュー：ページを切り替え、収録データの範囲を表示する
 import type { ReactNode } from 'react'
-import { ChatCircleDots, Fingerprint, MagnifyingGlass, Table } from '@phosphor-icons/react'
-import type { CustomerSummary } from '../api'
+import { Basketball, ChatCircleDots, Table, Trophy } from '@phosphor-icons/react'
+import type { Season } from '../api'
 
-export type Page = 'chat' | 'data'
+export type Page = 'chat' | 'standings' | 'data'
 
 // メニューのリンク
-const MENU: { page: Page; label: string; icon: ReactNode }[] = [
-  { page: 'chat', label: 'ツインと対話', icon: <ChatCircleDots size={18} /> },
-  { page: 'data', label: '実データ確認', icon: <Table size={18} /> },
+export const MENU: { page: Page; label: string; description: string; icon: ReactNode }[] = [
+  { page: 'chat', label: 'エージェントに質問', description: 'B.LEAGUE のデータについて、AI エージェントが SQL で調べて答えます', icon: <ChatCircleDots size={18} /> },
+  { page: 'standings', label: '順位表', description: 'リーグ戦（チャンピオンシップを除く）の順位。エージェントの回答の答え合わせに使えます', icon: <Trophy size={18} /> },
+  { page: 'data', label: 'データ確認', description: 'SQLite のテーブルの中身と、エージェントに渡しているプロンプト', icon: <Table size={18} /> },
 ]
 
-type Props = {
-  page: Page
-  onPageChange: (page: Page) => void
-  customers: CustomerSummary[]
-  selectedId: number
-  onSelect: (id: number) => void
-}
+type Props = { page: Page; onPageChange: (page: Page) => void; seasons: Season[] }
 
-export default function Sidebar({ page, onPageChange, customers, selectedId, onSelect }: Props) {
-  const [keyword, setKeyword] = useState('')
-  // 名前・フリガナ・都道府県のどれかにキーワードを含む顧客だけを表示する
-  const filtered = customers.filter((c) => (c.name + c.name_kana + c.prefecture).includes(keyword))
-
+export default function Sidebar({ page, onPageChange, seasons }: Props) {
   return (
-    <aside className="flex h-screen w-72 shrink-0 flex-col bg-slate-900 text-slate-300">
+    <aside className="flex h-screen w-64 shrink-0 flex-col border-r border-neutral-200 bg-white">
       {/* ロゴ */}
       <div className="flex items-center gap-3 p-5">
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-500 text-white">
-          <Fingerprint size={20} weight="bold" />
+        <div className="flex h-9 w-9 items-center justify-center rounded-md bg-neutral-950 text-white">
+          <Basketball size={20} weight="bold" />
         </div>
         <div>
-          <p className="text-sm font-semibold tracking-tight text-white">Customer Twin</p>
-          <p className="text-xs text-slate-500">デジタルツイン管理</p>
+          <p className="text-sm font-semibold tracking-tight text-neutral-950">B.LEAGUE Agent</p>
+          <p className="text-xs text-neutral-500">データ分析エージェント</p>
         </div>
       </div>
 
       {/* メニュー */}
-      <p className="px-5 pb-2 text-[11px] font-medium tracking-wider text-slate-500 uppercase">Menu</p>
+      <p className="px-5 pb-2 text-[11px] font-medium tracking-wider text-neutral-400 uppercase">Menu</p>
       <nav className="space-y-0.5 px-3 pb-4">
         {MENU.map((m) => (
           <button
             key={m.page}
             onClick={() => onPageChange(m.page)}
-            className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors duration-150 ${
-              page === m.page ? 'bg-slate-800 text-white' : 'hover:bg-slate-800/50 hover:text-white'
+            className={`flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors duration-150 ${
+              page === m.page ? 'bg-neutral-950 text-white' : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950'
             }`}
           >
-            <span className={page === m.page ? 'text-indigo-400' : 'text-slate-500'}>{m.icon}</span>
+            {m.icon}
             {m.label}
           </button>
         ))}
       </nav>
-      <div className="mx-5 mb-4 border-t border-slate-800" />
 
-      {/* 検索 */}
-      <div className="px-4 pb-4">
-        <label className="flex items-center gap-2 rounded-lg bg-slate-800 px-3 py-2 ring-1 ring-slate-700 transition-shadow duration-150 focus-within:ring-indigo-500">
-          <MagnifyingGlass size={16} className="text-slate-500" />
-          <input
-            className="w-full bg-transparent text-sm text-white outline-none placeholder:text-slate-500"
-            placeholder="名前・フリガナ・都道府県で検索"
-            value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
-          />
-        </label>
+      {/* 収録データの範囲 */}
+      <div className="mt-auto border-t border-neutral-200 p-5">
+        <p className="pb-3 text-[11px] font-medium tracking-wider text-neutral-400 uppercase">Data</p>
+        <ul className="space-y-3">
+          {seasons.map((s) => (
+            <li key={s.season}>
+              <p className="flex items-baseline justify-between text-sm text-neutral-950">
+                {s.season}
+                <span className="text-xs text-neutral-500">{s.division}</span>
+              </p>
+              <p className="font-mono text-[11px] text-neutral-500">
+                {s.games} 試合・〜{s.last_date}
+              </p>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-4 text-[11px] leading-relaxed text-neutral-400">出典: B.LEAGUE 公式サイト</p>
       </div>
-
-      {/* 顧客一覧 */}
-      <p className="flex items-center justify-between px-5 pb-2 text-[11px] font-medium tracking-wider text-slate-500 uppercase">
-        Customers
-        <span className="font-mono">{filtered.length}</span>
-      </p>
-      <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 pb-4">
-        {filtered.map((c) => {
-          const active = c.customer_id === selectedId
-          return (
-            <button
-              key={c.customer_id}
-              onClick={() => onSelect(c.customer_id)}
-              className={`flex w-full items-center gap-3 rounded-lg p-2 text-left transition-colors duration-150 ${
-                active ? 'bg-slate-800 text-white' : 'hover:bg-slate-800/50 hover:text-white'
-              }`}
-            >
-              <span
-                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-medium ${
-                  active ? 'bg-indigo-500 text-white' : 'bg-slate-800 text-slate-400'
-                }`}
-              >
-                {c.name.slice(0, 1)}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm">{c.name}</span>
-                <span className="block truncate text-xs text-slate-500">
-                  {c.gender}・{c.age}歳・{c.prefecture}
-                </span>
-              </span>
-              <span className="font-mono text-[11px] text-slate-600">#{c.customer_id}</span>
-            </button>
-          )
-        })}
-      </nav>
     </aside>
   )
 }

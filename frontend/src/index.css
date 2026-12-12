@@ -5,3 +5,18 @@
   --font-sans: "Inter", "Noto Sans JP", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
+
+/* エージェントの回答（Markdown）の見た目 */
+@layer components {
+  .markdown > * + * { @apply mt-3; }
+  .markdown h1, .markdown h2, .markdown h3 { @apply font-semibold text-neutral-950; }
+  .markdown ul { @apply list-disc space-y-1 pl-5; }
+  .markdown ol { @apply list-decimal space-y-1 pl-5; }
+  .markdown strong { @apply font-semibold text-neutral-950; }
+  .markdown code { @apply rounded bg-neutral-200/60 px-1 py-0.5 font-mono text-[12px]; }
+  .markdown pre { @apply overflow-x-auto rounded-md bg-neutral-950 p-3 text-neutral-100; }
+  .markdown pre code { @apply bg-transparent p-0; }
+  .markdown table { @apply block w-full overflow-x-auto text-xs; }
+  .markdown th { @apply border-b border-neutral-300 px-3 py-1.5 text-left font-medium whitespace-nowrap text-neutral-500; }
+  .markdown td { @apply border-b border-neutral-200 px-3 py-1.5 whitespace-nowrap; }
+}

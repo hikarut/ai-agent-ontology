@@ -1,0 +1,131 @@
+# エージェントの精度評価に使う質問セット
+#
+# type（オントロジーが効きそうな観点で分類）:
+#   A: 指標の定義（勝率・出場試合数など、言葉の定義が必要）
+#   B: 名前の揺れ・変化（略称、シーズンでのクラブ名の変更など）
+#   C: 複数の関係をたどる（選手 → 所属 → クラブ → 試合 など）
+#   D: ルールの推論（延長戦・ダブルダブル・逆転勝ちなど、データにない概念を条件から判定）
+#
+# answer_sql: 正解を求める SQL。1行を返し、各列の値がすべて回答に含まれていれば正解とする。
+#             「|」で区切った値は、どれか1つが含まれていればよい（正式名称と略称など）。
+#             データを取り直しても正解が自動で追従するよう、正解は値ではなく SQL で書く。
+
+questions:
+  - id: A1
+    type: A
+    question: 2025-26シーズンのB1リーグ戦（チャンピオンシップを除く）で、最も勝率が高かったクラブはどこですか？勝敗数も教えてください。
+    answer_sql: |
+      WITH r AS (
+          SELECT season, home_team_id AS team_id, home_score > away_score AS win FROM games
+          WHERE season = '2025-26' AND convention_name LIKE '%リーグ戦%'
+          UNION ALL
+          SELECT season, away_team_id, away_score > home_score FROM games
+          WHERE season = '2025-26' AND convention_name LIKE '%リーグ戦%'
+      )
+      SELECT cs.name_ja || '|' || cs.short_name_ja AS club, SUM(win) AS wins, COUNT(*) - SUM(win) AS losses
+      FROM r JOIN club_seasons cs ON cs.team_id = r.team_id AND cs.season = r.season
+      GROUP BY r.team_id ORDER BY 1.0 * SUM(win) / COUNT(*) DESC LIMIT 1
+
+  - id: A2
+    type: A
+    question: 2025-26シーズンのB1リーグ戦で、1試合平均得点が最も高い選手は誰ですか？出場した試合が30試合以上の選手を対象にしてください。
+    answer_sql: |
+      SELECT p.name_ja
+      FROM box_scores b
+      JOIN games g ON g.schedule_key = b.schedule_key
+      JOIN players p ON p.player_id = b.player_id
+      WHERE g.season = '2025-26' AND g.convention_name LIKE '%リーグ戦%' AND b.play_seconds > 0
+      GROUP BY b.player_id HAVING COUNT(*) >= 30
+      ORDER BY AVG(b.pts) DESC LIMIT 1
+
+  - id: A3
+    type: A
+    question: 2026-27シーズンで、チームの3ポイントシュート成功率が最も高いクラブはどこですか？
+    answer_sql: |
+      SELECT cs.name_ja || '|' || cs.short_name_ja
+      FROM box_scores b
+      JOIN games g ON g.schedule_key = b.schedule_key
+      JOIN club_seasons cs ON cs.team_id = b.team_id AND cs.season = g.season
+      WHERE g.season = '2026-27'
+      GROUP BY b.team_id ORDER BY 1.0 * SUM(b.fgm3) / SUM(b.fga3) DESC LIMIT 1
+
+  - id: B1
+    type: B
+    question: サンロッカーズ渋谷の2025-26シーズンのリーグ戦の勝敗を教えてください。
+    answer_sql: |
+      SELECT SUM(CASE WHEN home_team_id = 726 THEN home_score > away_score ELSE away_score > home_score END) AS wins,
+             SUM(CASE WHEN home_team_id = 726 THEN home_score < away_score ELSE away_score < home_score END) AS losses
+      FROM games
+      WHERE season = '2025-26' AND convention_name LIKE '%リーグ戦%' AND 726 IN (home_team_id, away_team_id)
+
+  - id: B2
+    type: B
+    question: 東京サンロッカーズは、2025-26シーズンには何というクラブ名でしたか？
+    answer_sql: |
+      SELECT name_ja FROM club_seasons WHERE season = '2025-26' AND team_id = 726
+
+  - id: B3
+    type: B
+    question: 宇都宮の2026-27シーズンのホームゲームの平均入場者数は何人ですか？小数点以下は四捨五入してください。
+    answer_sql: |
+      SELECT CAST(ROUND(AVG(attendance)) AS INTEGER) FROM games WHERE season = '2026-27' AND home_team_id = 703
+
+  - id: C1
+    type: C
+    question: 2026-27シーズンに在籍中の選手のうち、2025-26シーズンに別のクラブに所属していた選手が最も多いクラブはどこですか？人数も教えてください。
+    answer_sql: |
+      SELECT cs.name_ja || '|' || cs.short_name_ja, COUNT(*)
+      FROM rosters r26
+      JOIN rosters r25 ON r25.player_id = r26.player_id AND r25.season = '2025-26' AND r25.team_id <> r26.team_id
+      JOIN club_seasons cs ON cs.team_id = r26.team_id AND cs.season = r26.season
+      WHERE r26.season = '2026-27' AND r26.status = '在籍中'
+      GROUP BY r26.team_id ORDER BY COUNT(*) DESC LIMIT 1
+
+  - id: C2
+    type: C
+    question: 2025-26シーズンのチャンピオンシップで優勝したクラブはどこですか？
+    answer_sql: |
+      WITH final AS (
+          SELECT * FROM games
+          WHERE convention_name LIKE '%CHAMPIONSHIP 2025-26%'
+            AND setu = (SELECT MAX(setu) FROM games WHERE convention_name LIKE '%CHAMPIONSHIP 2025-26%')
+      ), wins AS (
+          SELECT CASE WHEN home_score > away_score THEN home_team_id ELSE away_team_id END AS team_id FROM final
+      )
+      SELECT cs.name_ja || '|' || cs.short_name_ja
+      FROM wins JOIN club_seasons cs ON cs.team_id = wins.team_id AND cs.season = '2025-26'
+      GROUP BY wins.team_id ORDER BY COUNT(*) DESC LIMIT 1
+
+  - id: D1
+    type: D
+    question: 2026-27シーズンに延長戦になった試合は何試合ありますか？
+    answer_sql: |
+      SELECT COUNT(*) FROM games WHERE season = '2026-27' AND periods > 4
+
+  - id: D2
+    type: D
+    question: 2025-26シーズンのB1リーグ戦で、ダブルダブルを最も多く記録した選手は誰ですか？回数も教えてください。
+    answer_sql: |
+      SELECT p.name_ja, COUNT(*)
+      FROM box_scores b
+      JOIN games g ON g.schedule_key = b.schedule_key
+      JOIN players p ON p.player_id = b.player_id
+      WHERE g.season = '2025-26' AND g.convention_name LIKE '%リーグ戦%'
+        AND (b.pts >= 10) + (b.reb >= 10) + (b.ast >= 10) + (b.stl >= 10) + (b.blk >= 10) >= 2
+      GROUP BY b.player_id ORDER BY COUNT(*) DESC LIMIT 1
+
+  - id: D3
+    type: D
+    question: 2025-26シーズンのB1リーグ戦で、第3クォーター終了時点でリードされていた試合を逆転勝ちした回数が最も多いクラブはどこですか？回数も教えてください。
+    answer_sql: |
+      WITH t AS (
+          SELECT home_team_id AS team_id, home_q1 + home_q2 + home_q3 - away_q1 - away_q2 - away_q3 AS lead, home_score > away_score AS win
+          FROM games WHERE season = '2025-26' AND convention_name LIKE '%リーグ戦%'
+          UNION ALL
+          SELECT away_team_id, away_q1 + away_q2 + away_q3 - home_q1 - home_q2 - home_q3, away_score > home_score
+          FROM games WHERE season = '2025-26' AND convention_name LIKE '%リーグ戦%'
+      )
+      SELECT cs.name_ja || '|' || cs.short_name_ja, COUNT(*)
+      FROM t JOIN club_seasons cs ON cs.team_id = t.team_id AND cs.season = '2025-26'
+      WHERE t.lead < 0 AND t.win
+      GROUP BY t.team_id ORDER BY COUNT(*) DESC LIMIT 1
