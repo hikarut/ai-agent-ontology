@@ -18,11 +18,6 @@ def list_seasons():
     """収録しているシーズンと試合数"""
     return rdb.list_seasons()
 
-@app.get("/api/standings/{season}")
-def get_standings(season: str):
-    """リーグ戦の順位表（例: /api/standings/2025-26）"""
-    return rdb.get_standings(season)
-
 @app.get("/api/tables")
 def list_tables():
     """テーブルの一覧（説明・カラム・行数）"""

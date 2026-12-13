@@ -40,19 +40,6 @@ class Season(TypedDict):
     first_date: str        # 最初の試合日
     last_date: str         # 最後の試合日
 
-class Standing(TypedDict):
-    """リーグ戦の順位表の1行"""
-    rank: int
-    team_id: int
-    name_ja: str           # そのシーズンの正式名称
-    short_name_ja: str     # そのシーズンの略称
-    games: int
-    wins: int
-    losses: int
-    win_pct: float         # 勝率（0〜1）
-    points_for: int        # 総得点
-    points_against: int    # 総失点
-
 def connect(readonly: bool = False) -> sqlite3.Connection:
     if not DB_PATH.exists():
         raise FileNotFoundError(f"{DB_PATH} がありません。先に python -m data.rdb.create_sqlite を実行してください")
@@ -119,22 +106,3 @@ def list_seasons() -> list[Season]:
                COUNT(*) AS games, MIN(g.game_date) AS first_date, MAX(g.game_date) AS last_date
         FROM games g GROUP BY g.season, g.division ORDER BY g.season DESC
     """)
-
-def get_standings(season: str) -> list[Standing]:
-    """リーグ戦（チャンピオンシップを除く）の順位表。勝率 → 得失点差の順に並べる"""
-    rows = query("""
-        WITH results AS (
-            SELECT home_team_id AS team_id, home_score AS pf, away_score AS pa FROM games
-            WHERE season = ? AND convention_name LIKE '%リーグ戦%'
-            UNION ALL
-            SELECT away_team_id, away_score, home_score FROM games
-            WHERE season = ? AND convention_name LIKE '%リーグ戦%'
-        )
-        SELECT r.team_id, cs.name_ja, cs.short_name_ja, COUNT(*) AS games,
-               SUM(r.pf > r.pa) AS wins, SUM(r.pf < r.pa) AS losses,
-               ROUND(1.0 * SUM(r.pf > r.pa) / COUNT(*), 3) AS win_pct,
-               SUM(r.pf) AS points_for, SUM(r.pa) AS points_against
-        FROM results r JOIN club_seasons cs ON cs.team_id = r.team_id AND cs.season = ?
-        GROUP BY r.team_id ORDER BY win_pct DESC, points_for - points_against DESC
-    """, (season, season, season))
-    return [{"rank": i, **row} for i, row in enumerate(rows, 1)]

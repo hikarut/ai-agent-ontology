@@ -41,7 +41,7 @@ B.LEAGUE（日本の男子プロバスケットボールリーグ）のデータ
   rdb.py（SQLite を読む） ──▶ agent.py（LangChain + Claude。run_sql ツールで SQL を実行しながら答える）
 
 【3. 利用】
-  main.py (FastAPI) ──▶ frontend (React)   … 画面からエージェントに質問・順位表・データ確認
+  main.py (FastAPI) ──▶ frontend (React)   … 画面からエージェントに質問・データ確認
   evaluation/evaluate.py                   … 質問セットで精度を測る
 ```
 
@@ -63,7 +63,7 @@ B.LEAGUE（日本の男子プロバスケットボールリーグ）のデータ
 │   │       ├── create_sqlite.py   #      CSV を SQLite に登録
 │   │       └── bleague.db         #      create_sqlite.py で作られる SQLite のファイル（git 管理外）
 │   ├── services/              # 2. API と精度評価から使う処理
-│   │   ├── rdb.py             #   SQLite からデータを取得する関数（読み取り専用の SQL 実行・順位表など）
+│   │   ├── rdb.py             #   SQLite からデータを取得する関数（読み取り専用の SQL 実行など）
 │   │   └── agent.py           #   B.LEAGUE の質問に答えるエージェント（LangChain）
 │   └── evaluation/            # 3. 精度検証
 │       ├── questions.yaml     #   評価用の質問と、正解を求める SQL
@@ -79,7 +79,6 @@ B.LEAGUE（日本の男子プロバスケットボールリーグ）のデータ
         ├── App.tsx        # 画面全体のレイアウト（サイドメニュー＋メイン）とページの切り替え
         ├── pages/
         │   ├── ChatPage.tsx       # 「エージェントに質問」ページ
-        │   ├── StandingsPage.tsx  # 「順位表」ページ
         │   └── DataPage.tsx       # 「データ確認」ページ（テーブルの定義と中身・エージェントへの入力）
         └── components/
             ├── Sidebar.tsx        # 左のサイドメニュー（ページの切り替え・収録データの範囲）
@@ -170,7 +169,6 @@ http://localhost:8000/docs を開くと API を試せます。
 | API | 内容 |
 | --- | --- |
 | `GET /api/seasons` | 収録しているシーズンと試合数 |
-| `GET /api/standings/{season}` | リーグ戦の順位表（例: `/api/standings/2025-26`） |
 | `GET /api/tables` | テーブルの一覧（説明・カラム・行数） |
 | `GET /api/tables/{table}` | テーブルの中身（`limit` / `offset` で範囲を指定） |
 | `GET /api/agent-prompt` | エージェントに渡しているシステムプロンプト |
@@ -189,7 +187,6 @@ npm run dev
 http://localhost:5173 を開きます。左のサイドメニューでページを切り替えます。
 
 - **エージェントに質問**: 質問を送ると、エージェントが SQL を実行しながら答えます。回答の下の「実行した SQL」を開くと、どんな SQL でどんな結果を得たかを確認できます
-- **順位表**: シーズンごとのリーグ戦の順位。エージェントの回答の答え合わせに使えます
 - **データ確認**: SQLite のテーブルの定義と中身、エージェントに渡しているシステムプロンプト
 
 ### 3. 精度を測る

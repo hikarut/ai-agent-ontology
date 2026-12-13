@@ -5,7 +5,6 @@ import Sidebar, { MENU } from './components/Sidebar'
 import type { Page } from './components/Sidebar'
 import ChatPage from './pages/ChatPage'
 import DataPage from './pages/DataPage'
-import StandingsPage from './pages/StandingsPage'
 
 export default function App() {
   const [page, setPage] = useState<Page>('chat')
@@ -33,9 +32,6 @@ export default function App() {
         <div className="flex-1 p-8">
           <div className={page === 'chat' ? 'h-full' : 'hidden'}>
             <ChatPage />
-          </div>
-          <div className={page === 'standings' ? '' : 'hidden'}>
-            <StandingsPage seasons={seasons} />
           </div>
           <div className={page === 'data' ? '' : 'hidden'}>
             <DataPage />

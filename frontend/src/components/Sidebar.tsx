@@ -1,14 +1,13 @@
 // 左側のサイドメニュー：ページを切り替え、収録データの範囲を表示する
 import type { ReactNode } from 'react'
-import { Basketball, ChatCircleDots, Table, Trophy } from '@phosphor-icons/react'
+import { Basketball, ChatCircleDots, Table } from '@phosphor-icons/react'
 import type { Season } from '../api'
 
-export type Page = 'chat' | 'standings' | 'data'
+export type Page = 'chat' | 'data'
 
 // メニューのリンク
 export const MENU: { page: Page; label: string; description: string; icon: ReactNode }[] = [
   { page: 'chat', label: 'エージェントに質問', description: 'B.LEAGUE のデータについて、AI エージェントが SQL で調べて答えます', icon: <ChatCircleDots size={18} /> },
-  { page: 'standings', label: '順位表', description: 'リーグ戦（チャンピオンシップを除く）の順位。エージェントの回答の答え合わせに使えます', icon: <Trophy size={18} /> },
   { page: 'data', label: 'データ確認', description: 'SQLite のテーブルの中身と、エージェントに渡しているプロンプト', icon: <Table size={18} /> },
 ]
 

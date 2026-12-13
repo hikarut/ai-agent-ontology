@@ -10,20 +10,6 @@ export type Season = {
   last_date: string
 }
 
-// リーグ戦の順位表の1行
-export type Standing = {
-  rank: number
-  team_id: number
-  name_ja: string
-  short_name_ja: string
-  games: number
-  wins: number
-  losses: number
-  win_pct: number // 0〜1
-  points_for: number
-  points_against: number
-}
-
 // テーブルの定義（schema.sql のコメント付き）
 export type Column = { name: string; type: string; comment: string }
 export type Table = { name: string; comment: string; columns: Column[]; row_count: number }
@@ -45,7 +31,6 @@ async function getJson<T>(url: string): Promise<T> {
 }
 
 export const fetchSeasons = () => getJson<Season[]>('/api/seasons')
-export const fetchStandings = (season: string) => getJson<Standing[]>(`/api/standings/${season}`)
 export const fetchTables = () => getJson<Table[]>('/api/tables')
 export const fetchRows = (table: string, limit = 50) => getJson<SqlResult>(`/api/tables/${table}?limit=${limit}`)
 export const fetchAgentPrompt = () => getJson<{ prompt: string }>('/api/agent-prompt').then((r) => r.prompt)
