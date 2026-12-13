@@ -1,15 +1,14 @@
-"""B.LEAGUE 公式サイトから、クラブ・選手・試合のデータを取得して CSV（RDB 用の基本情報）に保存するスクリプト。
+"""B.LEAGUE のクラブ・選手・試合のデータを CSV（RDB 用の基本情報）にまとめるスクリプト。
 
 関係情報（オントロジー）は、ここで作った CSV をもとに別途作ります。
 
-実行: python -m data.bleague.scrape_bleague   （backend/ で実行）
-      python -m data.bleague.scrape_bleague --max-games 5   （動作確認用に試合数を絞る）
+実行: python -m data.bleague.make_csv   （backend/ で実行）
+      python -m data.bleague.make_csv --max-games 5   （動作確認用に試合数を絞る）
 出力: data/bleague/raw/*.csv（.gitignore 対象）
 
-利用規約（https://www.bleague.jp/site/）により、取得したデータは手元での分析にだけ使い、
-リポジトリへのコミットや再配布はしないでください。
-サイトに負荷をかけないよう、リクエストごとに REQUEST_INTERVAL 秒あけます（全体で1〜2時間かかります）。
-取得したページの内容は data/bleague/raw/cache/ に保存し、再実行時はそこから読むので、途中で止めても続きから取得できます。
+作成したデータは個人の検証にだけ使い、リポジトリへのコミットや再配布はしないでください。
+リクエストごとに REQUEST_INTERVAL 秒あけるため、全体で1〜2時間かかります。
+途中の結果は data/bleague/raw/cache/ に保存し、再実行時はそこから読むので、途中で止めても続きから再開できます。
 """
 
 import argparse
@@ -36,7 +35,7 @@ RETRY_WAIT_SECONDS = 60
 RETRIES = 3
 JST = datetime.timezone(datetime.timedelta(hours=9))
 
-# 取得するシーズンとリーグ区分（シーズン開始年, サイトのタブ番号）。
+# 対象のシーズンとリーグ区分（シーズン開始年, サイトのタブ番号）。
 # タブ番号の意味はシーズンで変わる（2025-26 までは 1=B1, 2=B2, 3=B3、2026-27 からは 1=B.PREMIER, 2=B.ONE, 3=B.NEXT）
 TARGETS = [
     (2025, 1),  # 2025-26 B1
@@ -51,7 +50,7 @@ SEASON_MONTHS = [9, 10, 11, 12, 1, 2, 3, 4, 5, 6]
 SSL_CONTEXT = ssl.create_default_context(cafile=certifi.where())
 
 def fetch(path: str, params: dict | None = None) -> str:
-    """公式サイトのページを取得する。毎回 REQUEST_INTERVAL 秒待ってから送る"""
+    """ページを読み込む。毎回 REQUEST_INTERVAL 秒待ってから送る"""
     url = BASE_URL + path + ("?" + urllib.parse.urlencode(params) if params else "")
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     for attempt in range(1, RETRIES + 1):
@@ -112,7 +111,7 @@ def roster_page(year: int, tab: int, club: str, status: str, page_id: int) -> st
                               "tab": tab, "pageID": page_id})
 
 def fetch_season_roster(year: int, tab: int) -> dict:
-    """シーズン・区分のリーグ区分名、クラブの一覧、クラブごとの登録選手を取得する"""
+    """シーズン・区分のリーグ区分名、クラブの一覧、クラブごとの登録選手を集める"""
     first = roster_page(year, tab, "", "在籍中", 1)
     division = clean(re.search(rf'data-tab="{tab}">(.*?)<', first).group(1))
     clubs = [{"team_id": value, "short_name_ja": text} for value, text in parse_select(first, "club")]
@@ -272,7 +271,7 @@ def save_csv(name: str, rows: list[dict], columns: list[str]) -> None:
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--max-games", type=int, help="シーズンごとに取得する試合数の上限（動作確認用）")
+    parser.add_argument("--max-games", type=int, help="シーズンごとに処理する試合数の上限（動作確認用）")
     args = parser.parse_args()
     RAW_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -280,16 +279,16 @@ def main():
     team_names = {}  # (シーズン, team_id) → 試合データにあるクラブ名
     for year, tab in TARGETS:
         season = season_label(year)
-        print(f"== {season}（タブ {tab}）の選手一覧を取得中...")
+        print(f"== {season}（タブ {tab}）の選手一覧を処理中...")
         roster = cached(f"roster/{year}-{tab}", lambda: fetch_season_roster(year, tab))
         print(f"  リーグ区分: {roster['division']}、クラブ {len(roster['clubs'])}、登録 {len(roster['rosters'])} 件")
         rosters += [{**row, "season": season} for row in roster["rosters"]]
 
         club_ids = {club["team_id"] for club in roster["clubs"]}
 
-        print(f"== {season} の日程を取得中...")
+        print(f"== {season} の日程を処理中...")
         keys = fetch_season_schedule(year, tab)[: args.max_games]
-        print(f"== {season} の試合 {len(keys)} 件を取得中...")
+        print(f"== {season} の試合 {len(keys)} 件を処理中...")
         for i, key in enumerate(keys, 1):
             result = cached(f"games/{key}", lambda: fetch_game(key))
             if result is None:
@@ -319,7 +318,7 @@ def main():
     # 選手: 登録選手とボックススコアに出てくる選手
     player_ids = sorted({r["player_id"] for r in rosters} | {b["player_id"] for b in box_scores if b["player_id"]},
                         key=int)
-    print(f"== 選手 {len(player_ids)} 人の詳細を取得中...")
+    print(f"== 選手 {len(player_ids)} 人の詳細を処理中...")
     players = []
     for i, player_id in enumerate(player_ids, 1):
         players.append(cached(f"players/{player_id}", lambda: fetch_player(player_id)))
@@ -328,7 +327,7 @@ def main():
 
     # クラブ: 最新シーズンの名前と、クラブ詳細ページの基本情報
     team_ids = sorted({c["team_id"] for c in club_seasons}, key=int)
-    print(f"== クラブ {len(team_ids)} 件の詳細を取得中...")
+    print(f"== クラブ {len(team_ids)} 件の詳細を処理中...")
     clubs = []
     for team_id in team_ids:
         latest = [c for c in club_seasons if c["team_id"] == team_id][-1]

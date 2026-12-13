@@ -1,6 +1,6 @@
 # B.LEAGUE データ分析エージェント（RDB版 → オントロジー版）
 
-B.LEAGUE（日本の男子プロバスケットボールリーグ）の公式サイトのデータをもとに、クラブ・選手・試合についての質問に答える AI エージェントです。
+B.LEAGUE（日本の男子プロバスケットボールリーグ）のデータをもとに、クラブ・選手・試合についての質問に答える AI エージェントです。
 「オントロジーを使うと、AI エージェントの回答がどう良くなるか」を実データで検証するためのプロジェクトで、まずは **RDB版** を実装しています。
 
 | エージェント | データの渡し方 | 状況 |
@@ -24,13 +24,13 @@ B.LEAGUE（日本の男子プロバスケットボールリーグ）の公式サ
 
 | フォルダ | 役割 | いつ使うか |
 | --- | --- | --- |
-| `data/` | B.LEAGUE 公式サイトからデータを取得して CSV にし、SQLite に登録する | 最初に1回（データを更新する時も） |
-| `services/` | データの取得とエージェント本体。API と精度評価の両方から使う | API の起動中ずっと |
+| `data/` | B.LEAGUE のデータを CSV にまとめ、SQLite に登録する | 最初に1回（データを更新する時も） |
+| `services/` | SQLite の検索とエージェント本体。API と精度評価の両方から使う | API の起動中ずっと |
 | `evaluation/` | 質問セットでエージェントの精度を測る | 精度を確かめたい時 |
 
 ```
 【1. データ準備】 data/
-  bleague/scrape_bleague.py ──▶ data/bleague/raw/*.csv（B.LEAGUE 公式サイトから取得。git 管理外）
+  bleague/make_csv.py       ──▶ data/bleague/raw/*.csv（git 管理外）
                                       │
   rdb/create_sqlite.py      ◀─────────┘
         │
@@ -55,9 +55,9 @@ B.LEAGUE（日本の男子プロバスケットボールリーグ）の公式サ
 │   ├── requirements.txt       # Python の依存パッケージ
 │   ├── .env.example           # 環境変数のサンプル（.env にコピーして使う）
 │   ├── data/                      # 1. データ準備
-│   │   ├── bleague/               #   ── B.LEAGUE 公式サイトからの取得
-│   │   │   ├── scrape_bleague.py  #      クラブ・選手・試合・ボックススコアを取得して CSV に保存
-│   │   │   └── raw/               #      取得した CSV と、取得したページのキャッシュ（git 管理外）
+│   │   ├── bleague/               #   ── B.LEAGUE のデータ（CSV）の作成
+│   │   │   ├── make_csv.py        #      クラブ・選手・試合・ボックススコアの CSV を作成
+│   │   │   └── raw/               #      CSV と作業用のキャッシュ（git 管理外）
 │   │   └── rdb/                   #   ── RDB（SQLite）
 │   │       ├── schema.sql         #      テーブル定義（テーブル構成の正式な定義。コメントはエージェントにも渡す）
 │   │       ├── create_sqlite.py   #      CSV を SQLite に登録
@@ -90,16 +90,14 @@ B.LEAGUE（日本の男子プロバスケットボールリーグ）の公式サ
 
 ## データ
 
-### 取得元と注意事項
+### 収録範囲
 
-データは [B.LEAGUE 公式サイト](https://www.bleague.jp/) から取得しています。
-サイトの利用規約で無断の複製・転載が禁止されているため、**取得したデータ（CSV・SQLite）はリポジトリに含めず、個人の検証にだけ使います**。
-取得時はサイトに負担をかけないよう、リクエストの間隔を3秒以上あけています。
+データ（CSV・SQLite）は個人の検証用のため、リポジトリには含めていません。
 
 | シーズン | リーグ区分 | 内容 |
 | --- | --- | --- |
 | 2025-26 | B1 | リーグ戦（全780試合）+ チャンピオンシップ |
-| 2026-27 | B.PREMIER | リーグ戦（取得した日までの試合） |
+| 2026-27 | B.PREMIER | リーグ戦（CSV を作成した日までの試合） |
 
 > 2026-27 シーズンからリーグ構造が変わり、B1 は B.PREMIER になりました。
 
@@ -110,7 +108,7 @@ B.LEAGUE（日本の男子プロバスケットボールリーグ）の公式サ
 
 | テーブル | 内容 | 主キー |
 | --- | --- | --- |
-| clubs | クラブ（名称・アリーナ・公式サイト）。名称は最新シーズンのもの | team_id |
+| clubs | クラブ（名称・アリーナ・クラブの公式サイト）。名称は最新シーズンのもの | team_id |
 | club_seasons | シーズンごとのクラブのリーグ区分と名称（例: サンロッカーズ渋谷 → 東京サンロッカーズ） | season, team_id |
 | players | 選手（生年月日・身長・体重・登録国籍・出身地・出身校） | player_id |
 | rosters | シーズンごとの選手の所属（背番号・ポジション・在籍中／退団済） | season, team_id, player_id |
@@ -146,8 +144,8 @@ pip install -r requirements.txt
 # 環境変数を設定（.env を開いて ANTHROPIC_API_KEY を書き換える。ANTHROPIC_MODEL も必須）
 cp .env.example .env
 
-# B.LEAGUE 公式サイトからデータを取得 → data/bleague/raw/*.csv ができる（初回は1〜2時間かかる）
-python -m data.bleague.scrape_bleague
+# B.LEAGUE のデータの CSV を作成 → data/bleague/raw/*.csv ができる（初回は1〜2時間かかる）
+python -m data.bleague.make_csv
 
 # CSV を SQLite に登録 → data/rdb/bleague.db ができる
 python -m data.rdb.create_sqlite
@@ -163,7 +161,7 @@ source .venv/bin/activate && uvicorn main:app --reload
 > `python -m data.rdb.create_sqlite` は「`data/rdb/create_sqlite.py` を実行する」という意味です（フォルダの区切り `/` を `.` で書きます）。
 > `-m` を付けて実行すると、`data/` や `services/` のファイルどうしを `from services import rdb` のように読み込めます。
 
-**データを最新にするとき**: 取得したページは `data/bleague/raw/cache/` に保存しているので、もう一度 `scrape_bleague` を実行すると新しい試合だけを取得します。
+**データを最新にするとき**: 途中の結果は `data/bleague/raw/cache/` に保存しているので、もう一度 `make_csv` を実行すると新しい試合の分だけを追加します。
 選手の登録はシーズン単位で保存しているため、登録の変更も反映したいときは `data/bleague/raw/cache/roster/` を消してから実行してください。
 その後 `create_sqlite` を実行すると、SQLite が作り直されます。
 

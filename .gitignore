@@ -4,5 +4,5 @@ __pycache__/
 backend/data/rdb/bleague.db
 .DS_Store
 
-# B.LEAGUE 公式サイトから取得したデータ（利用規約により再配布しない）
+# 検証用のデータ（個人の検証用のためリポジトリに含めない）
 backend/data/bleague/raw/

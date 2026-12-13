@@ -1,7 +1,7 @@
-"""B.LEAGUE 公式サイトから取得した CSV を SQLite に登録するスクリプト。
+"""B.LEAGUE のデータ（CSV）を SQLite に登録するスクリプト。
 
 実行: python -m data.rdb.create_sqlite   （backend/ ディレクトリで実行）→ backend/data/rdb/bleague.db が作られます
-CSV は先に python -m data.bleague.scrape_bleague で data/bleague/raw/ に作っておきます。
+CSV は先に python -m data.bleague.make_csv で data/bleague/raw/ に作っておきます。
 """
 
 import csv
@@ -11,7 +11,7 @@ from pathlib import Path
 from services.rdb import DB_PATH
 
 SCHEMA_PATH = Path(__file__).parent / "schema.sql"  # テーブル定義
-RAW_DIR = Path(__file__).parent.parent / "bleague" / "raw"  # スクレイピングした CSV の置き場所
+RAW_DIR = Path(__file__).parent.parent / "bleague" / "raw"  # CSV の置き場所
 
 # テーブル名 → CSV ファイル名（親テーブルから順に登録する）
 TABLES = {
@@ -38,7 +38,7 @@ def load_rows(file_name: str) -> list[dict]:
 def main():
     missing = [name for name in TABLES.values() if not (RAW_DIR / name).exists()]
     if missing:
-        raise SystemExit(f"{RAW_DIR} に {', '.join(missing)} がありません。先に python -m data.bleague.scrape_bleague を実行してください")
+        raise SystemExit(f"{RAW_DIR} に {', '.join(missing)} がありません。先に python -m data.bleague.make_csv を実行してください")
 
     conn = sqlite3.connect(DB_PATH)
     conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))  # テーブルを作り直す

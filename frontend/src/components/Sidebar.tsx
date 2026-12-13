@@ -61,7 +61,6 @@ export default function Sidebar({ page, onPageChange, seasons }: Props) {
             </li>
           ))}
         </ul>
-        <p className="mt-4 text-[11px] leading-relaxed text-neutral-400">出典: B.LEAGUE 公式サイト</p>
       </div>
     </aside>
   )
