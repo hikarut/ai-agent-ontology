@@ -1,0 +1,88 @@
+# 呼び名の辞書（データにない呼び名と、表記揺れのまとめ方）
+#
+# データにある呼び名（クラブの正式名称・略称・英語名、選手の氏名など）は build_graphdb.py が自動で登録する。
+# このファイルには、データだけではわからない呼び名を手で書く。
+# 呼び名は比較の前に正規化する（全角・半角、空白、「・」「-」の違いは無視される）。
+
+# クラブの愛称（team_id: [愛称]）。クラブ名の確認用に name も書いておく
+club_nicknames:
+  - {team_id: 692, name: 仙台89ERS, nicknames: [ナイナーズ, 89ERS]}
+  - {team_id: 693, name: 秋田ノーザンハピネッツ, nicknames: [ハピネッツ]}
+  - {team_id: 694, name: 横浜ビー・コルセアーズ, nicknames: [ビーコル, コルセアーズ]}
+  - {team_id: 696, name: 富山グラウジーズ, nicknames: [グラウジーズ]}
+  - {team_id: 697, name: 三遠ネオフェニックス, nicknames: [ネオフェニックス, フェニックス]}
+  - {team_id: 698, name: 滋賀レイクス, nicknames: [レイクス]}
+  - {team_id: 699, name: 京都ハンナリーズ, nicknames: [ハンナリーズ]}
+  - {team_id: 700, name: 大阪エヴェッサ, nicknames: [エヴェッサ]}
+  - {team_id: 701, name: 琉球ゴールデンキングス, nicknames: [キングス, ゴールデンキングス]}
+  - {team_id: 702, name: レバンガ北海道, nicknames: [レバンガ]}
+  - {team_id: 703, name: 宇都宮ブレックス, nicknames: [ブレックス]}
+  - {team_id: 704, name: 千葉ジェッツ, nicknames: [ジェッツ, 千葉ジェッツふなばし]}
+  - {team_id: 706, name: アルバルク東京, nicknames: [アルバルク]}
+  - {team_id: 712, name: 茨城ロボッツ, nicknames: [ロボッツ]}
+  - {team_id: 713, name: 群馬クレインサンダーズ, nicknames: [クレインサンダーズ]}
+  - {team_id: 716, name: 信州ブレイブウォリアーズ, nicknames: [ブレイブウォリアーズ]}
+  - {team_id: 717, name: ファイティングイーグルス名古屋, nicknames: [ファイティングイーグルス, FE]}
+  - {team_id: 718, name: 神戸ストークス, nicknames: [ストークス]}
+  - {team_id: 720, name: 島根スサノオマジック, nicknames: [スサノオマジック]}
+  - {team_id: 721, name: 広島ドラゴンフライズ, nicknames: [ドラゴンフライズ]}
+  - {team_id: 726, name: 東京サンロッカーズ, nicknames: [サンロッカーズ]}
+  - {team_id: 727, name: 川崎ブレイブサンダース, nicknames: [ブレイブサンダース]}
+  - {team_id: 728, name: シーホース三河, nicknames: [シーホース]}
+  - {team_id: 729, name: 名古屋ダイヤモンドドルフィンズ, nicknames: [ドルフィンズ, ダイヤモンドドルフィンズ]}
+  - {team_id: 745, name: 越谷アルファーズ, nicknames: [アルファーズ]}
+  - {team_id: 1638, name: 佐賀バルーナーズ, nicknames: [バルーナーズ]}
+  - {team_id: 2486, name: アルティーリ千葉, nicknames: [アルティーリ]}
+  - {team_id: 2488, name: 長崎ヴェルカ, nicknames: [ヴェルカ]}
+
+# リーグ区分の呼び名と、再編の関係
+divisions:
+  - {name: B1, aliases: [B1リーグ], succeeded_by: B.PREMIER}
+  - {name: B.PREMIER, aliases: [Bプレミア, プレミア, Bプレ, BPREMIER]}
+
+# 出身校の表記揺れ（正式な表記: [データ上の別の表記]）
+# 別の学校と紛らわしいもの（アリゾナ州立大学 と アリゾナ大学 など）はまとめない
+schools:
+  - {name: アリゾナ大学, aliases: [アリゾナ大]}
+  - {name: アイオワ大学, aliases: [IOWA University]}
+  - {name: カンザス州立大学, aliases: [カンザス州立大]}
+  - {name: サンディエゴ州立大学, aliases: [サンディエゴ州立大]}
+  - {name: セントトーマスモアスクール, aliases: [セントトーマス モア スクール]}
+  - {name: テキサスA&M大学, aliases: [Texas A&M]}
+  - {name: トリード大学, aliases: [Toledo]}
+  - {name: ナショナル大学, aliases: [ナショナルユニバーシティ]}
+  - {name: ノースウェスタン大学, aliases: [ノースウエスタン大学]}
+  - {name: ハワイ大学, aliases: [ハワイ大]}
+  - {name: フェアモント州立大学, aliases: [フェアモントステイト大学]}
+  - {name: ブリガムヤング大学, aliases: [BYU]}
+  - {name: ブリガムヤング大学ハワイ校, aliases: [BYU Hawaii]}
+  - {name: フロリダ・ガルフ・コースト大学, aliases: [フロリダ・ガルフ・コースト大]}
+  - {name: ペンシルベニア州立大学, aliases: [ペンシルバニア州立大学]}
+  - {name: ルイジアナ州立大学, aliases: [ルイジアナ州立大]}
+  - {name: ワシントン州立大学, aliases: [ワシントン州大学]}
+  - {name: 神奈川大学, aliases: [神奈川大]}
+  - {name: 東海大学, aliases: [東海大学/SEAGULLS]}
+  - {name: 東海大学九州, aliases: [東海大九州]}
+  - {name: 東山高校, aliases: [東山高等学校]}
+  - {name: 佐賀バルーナーズU18, aliases: [佐賀バル―ナーズU18]}
+
+# クラブのユースチーム（出身校の表記: team_id）
+youth_teams:
+  - {school: レバンガ北海道U18, team_id: 702}
+  - {school: 仙台89ERS U18, team_id: 692}
+  - {school: 秋田ノーザンハピネッツU18, team_id: 693}
+  - {school: 千葉ジェッツU18, team_id: 704}
+  - {school: サンロッカーズ渋谷U18, team_id: 726}
+  - {school: 横浜ビー・コルセアーズU18, team_id: 694}
+  - {school: 名古屋ダイヤモンドドルフィンズU18, team_id: 729}
+  - {school: 滋賀レイクスU18, team_id: 698}
+  - {school: 大阪エヴェッサU18, team_id: 700}
+  - {school: 佐賀バルーナーズU18, team_id: 1638}
+  - {school: 長崎ヴェルカU18, team_id: 2488}
+
+# 国の表記揺れ（正式な表記: [別の表記]）
+countries:
+  - {name: アメリカ合衆国, aliases: [アメリカ, 米国, USA]}
+  - {name: 大韓民国, aliases: [韓国]}
+  - {name: 中華人民共和国, aliases: [中国]}
+  - {name: チャイニーズタイペイ, aliases: [台湾]}

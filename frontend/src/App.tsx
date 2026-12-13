@@ -4,7 +4,8 @@ import type { Season } from './api'
 import Sidebar, { MENU } from './components/Sidebar'
 import type { Page } from './components/Sidebar'
 import ChatPage from './pages/ChatPage'
-import DataPage from './pages/DataPage'
+import OntologyPage from './pages/OntologyPage'
+import RdbPage from './pages/RdbPage'
 
 export default function App() {
   const [page, setPage] = useState<Page>('chat')
@@ -33,8 +34,11 @@ export default function App() {
           <div className={page === 'chat' ? 'h-full' : 'hidden'}>
             <ChatPage />
           </div>
-          <div className={page === 'data' ? '' : 'hidden'}>
-            <DataPage />
+          <div className={page === 'rdb' ? '' : 'hidden'}>
+            <RdbPage />
+          </div>
+          <div className={page === 'ontology' ? '' : 'hidden'}>
+            <OntologyPage />
           </div>
         </div>
       </main>

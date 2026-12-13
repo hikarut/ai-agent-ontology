@@ -49,6 +49,18 @@ questions:
       WHERE g.season = '2026-27'
       GROUP BY b.team_id ORDER BY 1.0 * SUM(b.fgm3) / SUM(b.fga3) DESC LIMIT 1
 
+  - id: A4
+    type: A
+    question: 2026-27シーズンで、1試合平均の出場時間が最も長い選手は誰ですか？出場した試合が10試合以上の選手を対象にしてください。
+    answer_sql: |
+      SELECT p.name_ja
+      FROM box_scores b
+      JOIN games g ON g.schedule_key = b.schedule_key
+      JOIN players p ON p.player_id = b.player_id
+      WHERE g.season = '2026-27' AND g.convention_name LIKE '%リーグ戦%' AND b.play_seconds > 0
+      GROUP BY b.player_id HAVING COUNT(*) >= 10
+      ORDER BY AVG(b.play_seconds) DESC LIMIT 1
+
   - id: B1
     type: B
     question: サンロッカーズ渋谷の2025-26シーズンのリーグ戦の勝敗を教えてください。
@@ -69,6 +81,21 @@ questions:
     question: 宇都宮の2026-27シーズンのホームゲームの平均入場者数は何人ですか？小数点以下は四捨五入してください。
     answer_sql: |
       SELECT CAST(ROUND(AVG(attendance)) AS INTEGER) FROM games WHERE season = '2026-27' AND home_team_id = 703
+
+  - id: B4
+    type: B
+    question: ブレックスの2026-27シーズンのリーグ戦の勝敗を教えてください。
+    answer_sql: |
+      SELECT SUM(CASE WHEN home_team_id = 703 THEN home_score > away_score ELSE away_score > home_score END) AS wins,
+             SUM(CASE WHEN home_team_id = 703 THEN home_score < away_score ELSE away_score < home_score END) AS losses
+      FROM games
+      WHERE season = '2026-27' AND convention_name LIKE '%リーグ戦%' AND 703 IN (home_team_id, away_team_id)
+
+  - id: B5
+    type: B
+    question: データに登録されている選手のうち、アリゾナ大学出身の選手は何人いますか？
+    answer_sql: |
+      SELECT COUNT(*) FROM players WHERE school IN ('アリゾナ大学', 'アリゾナ大')
 
   - id: C1
     type: C
@@ -95,6 +122,39 @@ questions:
       SELECT cs.name_ja || '|' || cs.short_name_ja
       FROM wins JOIN club_seasons cs ON cs.team_id = wins.team_id AND cs.season = '2025-26'
       GROUP BY wins.team_id ORDER BY COUNT(*) DESC LIMIT 1
+
+  - id: C3
+    type: C
+    question: 2025-26シーズンのチャンピオンシップで優勝したクラブの、2026-27シーズンのリーグ戦の勝敗を教えてください。
+    answer_sql: |
+      WITH final AS (
+          SELECT * FROM games
+          WHERE convention_name LIKE '%CHAMPIONSHIP 2025-26%'
+            AND setu = (SELECT MAX(setu) FROM games WHERE convention_name LIKE '%CHAMPIONSHIP 2025-26%')
+      ), champion AS (
+          SELECT CASE WHEN home_score > away_score THEN home_team_id ELSE away_team_id END AS team_id
+          FROM final GROUP BY 1 ORDER BY COUNT(*) DESC LIMIT 1
+      )
+      SELECT SUM(CASE WHEN g.home_team_id = c.team_id THEN g.home_score > g.away_score ELSE g.away_score > g.home_score END) AS wins,
+             SUM(CASE WHEN g.home_team_id = c.team_id THEN g.home_score < g.away_score ELSE g.away_score < g.home_score END) AS losses
+      FROM games g JOIN champion c ON c.team_id IN (g.home_team_id, g.away_team_id)
+      WHERE g.season = '2026-27' AND g.convention_name LIKE '%リーグ戦%'
+
+  - id: C4
+    type: C
+    question: 2026-27シーズンに在籍中の選手のうち、所属クラブ自身のユースチーム（U18）出身の選手は何人いますか？
+    answer_sql: |
+      WITH youth(school, team_id) AS (
+          VALUES ('レバンガ北海道U18', 702), ('仙台89ERS U18', 692), ('秋田ノーザンハピネッツU18', 693), ('千葉ジェッツU18', 704),
+                 ('サンロッカーズ渋谷U18', 726), ('横浜ビー・コルセアーズU18', 694), ('名古屋ダイヤモンドドルフィンズU18', 729),
+                 ('滋賀レイクスU18', 698), ('大阪エヴェッサU18', 700), ('佐賀バルーナーズU18', 1638), ('佐賀バル―ナーズU18', 1638),
+                 ('長崎ヴェルカU18', 2488)
+      )
+      SELECT COUNT(*)
+      FROM rosters r
+      JOIN players p ON p.player_id = r.player_id
+      JOIN youth ON youth.school = p.school AND youth.team_id = r.team_id
+      WHERE r.season = '2026-27' AND r.status = '在籍中'
 
   - id: D1
     type: D
@@ -129,3 +189,15 @@ questions:
       FROM t JOIN club_seasons cs ON cs.team_id = t.team_id AND cs.season = '2025-26'
       WHERE t.lead < 0 AND t.win
       GROUP BY t.team_id ORDER BY COUNT(*) DESC LIMIT 1
+
+  - id: D4
+    type: D
+    question: 2026-27シーズンに在籍中の選手のうち、所属クラブの本拠地と同じ都道府県出身の選手が最も多いクラブはどこですか？人数も教えてください。
+    answer_sql: |
+      SELECT cs.name_ja || '|' || cs.short_name_ja, COUNT(*)
+      FROM rosters r
+      JOIN players p ON p.player_id = r.player_id
+      JOIN clubs c ON c.team_id = r.team_id
+      JOIN club_seasons cs ON cs.team_id = r.team_id AND cs.season = r.season
+      WHERE r.season = '2026-27' AND r.status = '在籍中' AND c.address LIKE p.birthplace || '%'
+      GROUP BY r.team_id ORDER BY COUNT(*) DESC LIMIT 1

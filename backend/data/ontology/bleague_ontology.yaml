@@ -1,0 +1,146 @@
+# B.LEAGUE のオントロジー（概念と関係の定義）
+#
+# classes   : 概念（Neo4j のノードのラベル）と、SQLite のどこに当たるか
+# relations : 概念どうしの関係（Neo4j のリレーション）と、何から作るか
+#
+# 数値の集計（得点・勝敗など）は SQLite で行い、Neo4j には「名前」「つながり」「定義」を持たせる。
+# Neo4j への登録は data/graphdb/build_graphdb.py が行う。
+
+classes:
+  - name: Season
+    label: シーズン
+    description: 秋に始まり翌年の春に終わる1年間の開催期間（例：2025-26）。
+    key: name
+    sql: games.season / club_seasons.season / rosters.season（'2025-26' の形式）
+
+  - name: Division
+    label: リーグ区分
+    description: >-
+      シーズンごとのリーグの階層。2025-26 までの B1 は、2026-27 から B.PREMIER に再編された（どちらも最上位）。
+      このデータには最上位のリーグ区分だけが含まれ、B2・B3・B.ONE・B.NEXT は含まれない。
+    key: name
+    sql: club_seasons.division / games.division
+
+  - name: Competition
+    label: 大会
+    description: シーズン中の大会。種類はリーグ戦（レギュラーシーズン）とチャンピオンシップ（ポストシーズン）。
+    key: convention_key
+    sql: games.convention_key / games.convention_name
+
+  - name: Club
+    label: クラブ
+    description: プロバスケットボールクラブ。名称がシーズンで変わっても team_id は変わらない。
+    key: team_id
+    sql: clubs.team_id（シーズンごとの名称は club_seasons）
+
+  - name: Player
+    label: 選手
+    description: 選手。
+    key: player_id
+    sql: players.player_id
+
+  - name: School
+    label: 出身校
+    description: 選手の出身校（大学・高校・クラブのユースチームなど）。表記揺れはまとめて1つの出身校として扱う。
+    key: name
+    sql: players.school（表記揺れがあるため、School の呼び名をすべて IN で指定する）
+
+  - name: Prefecture
+    label: 都道府県
+    description: クラブの本拠地や、選手の出身地となる都道府県。
+    key: name
+    sql: clubs.address の先頭 / players.birthplace
+
+  - name: Country
+    label: 国
+    description: 選手の登録国籍や出身国。表記揺れ（アメリカ / アメリカ合衆国 など）はまとめる。
+    key: name
+    sql: players.registered_nationality / players.birthplace
+
+  - name: Metric
+    label: 指標
+    description: 勝率・出場試合数など、集計方法が決まっている数値。定義と SQL のひな形を持つ。
+    key: name
+    sql: data/ontology/metrics.yaml の metrics
+
+  - name: Rule
+    label: ルール
+    description: 延長戦・ダブルダブル・移籍など、データの条件から判定する概念。判定条件と SQL / Cypher のひな形を持つ。
+    key: name
+    sql: data/ontology/metrics.yaml の rules
+
+  - name: Name
+    label: 呼び名
+    description: 正式名称・略称・英語名・旧名・愛称・表記揺れなど、あらゆるものの呼び名。key は表記を正規化した文字列。
+    key: key
+
+relations:
+  - name: KNOWN_AS
+    from: [Season, Division, Club, Player, School, Prefecture, Country, Metric, Rule]
+    to: Name
+    label: 呼び名
+    properties: {kind: 正式名称 / 略称 / 英語名称 / 英語略称 / 愛称 / 表記揺れ など, season: その呼び名を使っていたシーズン（なければ全シーズン共通）}
+    source: club_seasons・players・vocabulary.yaml・metrics.yaml
+
+  - name: HELD_IN
+    from: [Division, Competition]
+    to: Season
+    label: 開催シーズン
+    source: club_seasons・games
+
+  - name: SUCCEEDED_BY
+    from: Division
+    to: Division
+    label: 再編後のリーグ区分
+    source: vocabulary.yaml
+
+  - name: COMPETED_IN
+    from: Club
+    to: Division
+    label: 所属リーグ区分
+    properties: {season: シーズン}
+    source: club_seasons
+
+  - name: BASED_IN
+    from: Club
+    to: Prefecture
+    label: 本拠地
+    source: clubs.address
+
+  - name: PLAYED_FOR
+    from: Player
+    to: Club
+    label: 所属
+    properties: {season: シーズン, number: 背番号, position: ポジション, status: 在籍中 / 退団済 / 出場記録のみ}
+    source: rosters（ロスターにないがボックススコアに出場記録がある選手は status = 出場記録のみ）
+
+  - name: TRANSFERRED_TO
+    from: Player
+    to: Club
+    label: 移籍先（推論）
+    properties: {season: 移籍後のシーズン, from_team_id: 移籍元のクラブ}
+    source: ルール「移籍」を rosters に当てはめて作る
+
+  - name: GRADUATED_FROM
+    from: Player
+    to: School
+    label: 出身校
+    source: players.school
+
+  - name: YOUTH_TEAM_OF
+    from: School
+    to: Club
+    label: ユースチームの所属クラブ
+    source: vocabulary.yaml
+
+  - name: HAS_NATIONALITY
+    from: Player
+    to: Country
+    label: 登録国籍
+    source: players.registered_nationality
+
+  - name: BORN_IN
+    from: Player
+    to: [Prefecture, Country]
+    label: 出身地
+    source: players.birthplace

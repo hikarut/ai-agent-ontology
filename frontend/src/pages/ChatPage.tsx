@@ -1,52 +1,107 @@
-// エージェントに質問ページ：B.LEAGUE のデータについて質問し、回答と実行した SQL を表示する
+// エージェントに質問ページ：同じ質問を RDB版とオントロジー版に送り、回答・呼んだツール・コストを見比べる
 import { useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { ArrowCounterClockwise, Basketball, PaperPlaneRight } from '@phosphor-icons/react'
+import { ArrowCounterClockwise, Basketball, Database, PaperPlaneRight, ShareNetwork } from '@phosphor-icons/react'
 import { sendChat } from '../api'
-import type { ChatItem } from '../api'
-import SqlSteps from '../components/SqlSteps'
+import type { AgentType, Answer, Message, Usage } from '../api'
+import ToolSteps from '../components/ToolSteps'
+
+// 画面で比べるエージェント
+const AGENTS: { type: AgentType; label: string; description: string; icon: ReactNode }[] = [
+  { type: 'rdb', label: 'RDB版', description: 'テーブル定義だけを見て SQL を書く', icon: <Database size={16} /> },
+  { type: 'ontology', label: 'オントロジー版', description: '呼び名の解決・定義・ナレッジグラフを使う', icon: <ShareNetwork size={16} /> },
+]
 
 // 質問の例（クリックするとそのまま送信する）
 const EXAMPLES = [
-  '2025-26シーズンのB1リーグ戦で最も勝率が高かったクラブは？',
-  '2026-27シーズンの得点ランキング上位5人を教えて',
+  'ブレックスの今シーズンの勝敗は？',
   'サンロッカーズ渋谷の2025-26シーズンの成績は？',
-  '2026-27シーズンに延長戦になった試合は何試合？',
+  'アリゾナ大学出身の選手は何人いる？',
+  '昨シーズンのB1リーグ戦でダブルダブルを最も多く記録した選手は？',
 ]
 
+// 1回の質問と、各エージェントの回答（回答待ちのあいだは undefined）
+type Turn = { question: string; answers: Partial<Record<AgentType, Answer>> }
+
+// 回答にかかった時間・Claude を呼んだ回数・トークン数
+function UsageLine({ usage }: { usage: Usage | null }) {
+  if (!usage) return null
+  return (
+    <p className="mt-1.5 font-mono text-[11px] text-neutral-500">
+      {usage.seconds.toFixed(1)} 秒・Claude {usage.llm_calls} 回・入力 {usage.input_tokens.toLocaleString()} / 出力{' '}
+      {usage.output_tokens.toLocaleString()} トークン
+    </p>
+  )
+}
+
+function Loading() {
+  return (
+    <div className="flex w-fit items-center gap-2 rounded-lg border border-neutral-200 px-4 py-3 text-xs text-neutral-500">
+      <span className="flex gap-1">
+        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-neutral-400" />
+        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-neutral-400 [animation-delay:150ms]" />
+        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-neutral-400 [animation-delay:300ms]" />
+      </span>
+      データを調べています
+    </div>
+  )
+}
+
 export default function ChatPage() {
-  const [items, setItems] = useState<ChatItem[]>([])
-  const [loading, setLoading] = useState(false)
+  const [turns, setTurns] = useState<Turn[]>([])
   const [input, setInput] = useState('')
   const bottomRef = useRef<HTMLDivElement>(null)
+  const loading = turns.some((t) => AGENTS.some((a) => !t.answers[a.type]))
 
-  // 新しい発言が増えたら一番下までスクロールする
+  // 新しい質問や回答が増えたら一番下までスクロールする
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [items, loading])
+  }, [turns])
 
-  async function send(text: string) {
+  // エージェントごとの会話履歴（これまでの質問と、そのエージェントの回答）
+  function history(agentType: AgentType, question: string): Message[] {
+    const past = turns.flatMap((t): Message[] => [
+      { role: 'user', content: t.question },
+      { role: 'assistant', content: t.answers[agentType]?.reply ?? '' },
+    ])
+    return [...past, { role: 'user', content: question }]
+  }
+
+  // 同じ質問を全エージェントに同時に送り、届いた順に表示する
+  function send(text: string) {
     if (!text.trim() || loading) return
-    const history: ChatItem[] = [...items, { role: 'user', content: text }]
-    setItems(history)
+    const index = turns.length
+    setTurns([...turns, { question: text, answers: {} }])
     setInput('')
-    setLoading(true)
-    // バックエンドには会話の文章だけを送る（SQL の記録は画面表示用）
-    const { reply, steps } = await sendChat(history.map(({ role, content }) => ({ role, content })))
-    setItems([...history, { role: 'assistant', content: reply, steps }])
-    setLoading(false)
+    for (const a of AGENTS) {
+      sendChat(a.type, history(a.type, text)).then((answer) =>
+        setTurns((prev) => prev.map((t, i) => (i === index ? { ...t, answers: { ...t.answers, [a.type]: answer } } : t))),
+      )
+    }
   }
 
   return (
     <section className="flex h-[calc(100vh-9.5rem)] min-h-[480px] flex-col rounded-lg border border-neutral-200 bg-white">
-      <div className="flex-1 space-y-5 overflow-y-auto p-6">
+      {/* エージェントの見出し */}
+      <div className="grid grid-cols-2 divide-x divide-neutral-200 border-b border-neutral-200">
+        {AGENTS.map((a) => (
+          <div key={a.type} className="flex items-center gap-2 px-4 py-2.5">
+            <span className="text-neutral-700">{a.icon}</span>
+            <span className="text-sm font-semibold">{a.label}</span>
+            <span className="truncate text-xs text-neutral-500">{a.description}</span>
+          </div>
+        ))}
+      </div>
+
+      <div className="flex-1 space-y-6 overflow-y-auto p-6">
         {/* まだ会話がないとき：質問の例 */}
-        {items.length === 0 && (
+        {turns.length === 0 && (
           <div className="flex h-full flex-col items-center justify-center gap-6">
             <div className="flex flex-col items-center gap-2 text-neutral-400">
               <Basketball size={32} />
-              <p className="text-sm">B.LEAGUE のクラブ・選手・試合について質問してみましょう</p>
+              <p className="text-sm">同じ質問を2つのエージェントに送り、回答と、かかった時間・トークンを比べます</p>
             </div>
             <div className="grid w-full max-w-2xl grid-cols-1 gap-2 md:grid-cols-2">
               {EXAMPLES.map((q) => (
@@ -62,34 +117,39 @@ export default function ChatPage() {
           </div>
         )}
 
-        {items.map((m, i) =>
-          m.role === 'user' ? (
-            <div key={i} className="flex justify-end">
+        {turns.map((t, i) => (
+          <div key={i} className="space-y-3">
+            <div className="flex justify-end">
               <p className="max-w-[75%] rounded-lg bg-neutral-950 px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap text-white">
-                {m.content}
+                {t.question}
               </p>
             </div>
-          ) : (
-            <div key={i} className="max-w-[90%]">
-              <div className="markdown rounded-lg border border-neutral-200 bg-neutral-50 px-4 py-3 text-sm leading-relaxed text-neutral-900">
-                <Markdown remarkPlugins={[remarkGfm]}>{m.content}</Markdown>
-              </div>
-              <SqlSteps steps={m.steps ?? []} />
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              {AGENTS.map((a) => {
+                const answer = t.answers[a.type]
+                return (
+                  <div key={a.type} className="min-w-0">
+                    <p className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-neutral-500">
+                      {a.icon}
+                      {a.label}
+                    </p>
+                    {answer ? (
+                      <>
+                        <div className="markdown rounded-lg border border-neutral-200 bg-neutral-50 px-4 py-3 text-sm leading-relaxed text-neutral-900">
+                          <Markdown remarkPlugins={[remarkGfm]}>{answer.reply}</Markdown>
+                        </div>
+                        <UsageLine usage={answer.usage} />
+                        <ToolSteps steps={answer.steps} />
+                      </>
+                    ) : (
+                      <Loading />
+                    )}
+                  </div>
+                )
+              })}
             </div>
-          ),
-        )}
-
-        {/* 返答待ちのアニメーション */}
-        {loading && (
-          <div className="flex w-fit items-center gap-2 rounded-lg border border-neutral-200 px-4 py-3 text-xs text-neutral-500">
-            <span className="flex gap-1">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-neutral-400" />
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-neutral-400 [animation-delay:150ms]" />
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-neutral-400 [animation-delay:300ms]" />
-            </span>
-            データを調べています
           </div>
-        )}
+        ))}
         <div ref={bottomRef} />
       </div>
 
@@ -116,8 +176,8 @@ export default function ChatPage() {
           <button
             title="新しい会話"
             className="flex h-11 w-11 items-center justify-center rounded-md border border-neutral-200 text-neutral-500 transition-colors duration-150 hover:border-neutral-950 hover:text-neutral-950 disabled:opacity-40"
-            onClick={() => setItems([])}
-            disabled={loading || items.length === 0}
+            onClick={() => setTurns([])}
+            disabled={loading || turns.length === 0}
           >
             <ArrowCounterClockwise size={18} />
           </button>
